@@ -1,36 +1,45 @@
-os: linux
-dist: xenial
-language: node_js
-services:
-  - docker
-  - xvfb
-node_js:
-  - v8
-  - v10
-  - v12
+name: Trivy Scan
 
-## Missing dependency for Cypress https://github.com/cypress-io/cypress/issues/4069
-addons:
-  apt:
-    packages:
-    - libgconf-2-4
+on:
+  workflow_dispatch:
 
-  
-## Cache NPM folder and Cypress binary
-## to avoid downloading Cypress again and again
-cache:
-  directories:
-    - ~/.npm
-    - ~/.cache
+jobs:
+  security:
+    runs-on: ubuntu-latest
 
-before_script:
-  ## we use the '&' ampersand which tells
-  ## travis to run this process in the background
-  ## else it would block execution and hang travis
-  - docker run -d -p 27017:27017 mongo:4.0
-  - docker ps -a
-  - NODE_ENV=test npm start -- --silent &
+    permissions:
+      security-events: write
+      actions: read
+      contents: read
 
-script:
-  - npm run test:ci
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
+      - name: Run Trivy (console output)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          scanners: 'vuln'
+          format: 'table'
+          severity: 'HIGH,CRITICAL'
+          exit-code: '0'
+
+      - name: Run Trivy (SARIF)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          scanners: 'vuln'
+          format: 'sarif'
+          severity: 'HIGH,CRITICAL'
+          exit-code: '0'
+          output: 'trivy-results.sarif'
+          skip-setup-trivy: true
+
+      - name: Upload to GitHub Security
+        uses: github/codeql-action/upload-sarif@v4
+        if: always()
+        with:
+          sarif_file: 'trivy-results.sarif'
